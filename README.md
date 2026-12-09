@@ -10,10 +10,20 @@
 - 一局约 5~8 分钟
 - 右上角「声音开」可静音
 
+### 装到 iPad 桌面（像 App 一样）
+
+Safari 打开上面的地址 → 分享 → **添加到主屏幕**。桌面图标就是游戏里那只兔子法师，
+点开全屏、没有地址栏；配合「设置 → 辅助功能 → 引导式访问」可以锁横屏交给小朋友。
+
+图标不是内联的 data URI，而是 `icons/` 下的真实文件 —— iOS 只认文件，data URI 会被静默忽略。
+站内还带了 `manifest.webmanifest`（安卓/Chrome 可装成独立 App，全屏 + 横屏）。
+
 ## 为什么是单文件
 
-整个游戏（背景图 + 110 条语音 + 全部逻辑）都内联在一个 `index.html` 里（约 3.3MB）。
+整个游戏（背景图 + 110 条语音 + 全部逻辑）都内联在一个 `index.html` 里（约 2.8MB）。
 没有接口、没有构建、没有依赖，双击就能玩，也可以离线扔到任何静态托管上。
+线上版唯一的外部依赖是 `icons/` 和 `manifest.webmanifest` 这两样，**删掉它们游戏照样能玩**，
+只是桌面图标变成默认的灰色方块。
 
 ## 设计上做对的几件事
 
@@ -47,9 +57,20 @@ python3 build_game.py        # 生成成品
 ```bash
 python3 build_game.py --sync    # 改完台词后，把台词表写回模板
 python3 build_game.py           # 打包（只合成改动的句子，其余走缓存）
+python3 build_game.py --site    # 打包 + 同步线上版（index.html / icons/ / manifest）
 python3 build_game.py --hq-bg   # 背景图不做缩放
 python3 build_game.py --warm    # 从旧成品反向预热语音缓存
 ```
+
+> 线上版的 `index.html` 由 `--site` 生成：它比成品多 3 行真实图标链接和 1 行 manifest。
+> 这段差异是脚本注入的，**不要手改 site/index.html**，下次同步会被覆盖。
+
+### 图标
+
+源文件在仓库外层的 `appicon/`：`icon-1024.png`（存档）、`icon-512.png`、`icon-192.png`、
+`apple-touch-icon.png`（180×180，iOS 用）、`icon-preview.png`（圆角/圆形遮罩预览）。
+构图按「帽子尖到脚底」占画面 90%、上下各留 6% 安全区，iOS 圆角与安卓圆形遮罩都不会切到主体。
+`--site` 只会拷贝 512 / 192 / 180 这三档进 `icons/`。
 
 ### 想扩展的话
 

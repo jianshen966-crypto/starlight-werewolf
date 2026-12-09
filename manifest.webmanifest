@@ -1,0 +1,23 @@
+{
+  "name": "星月森林狼人杀",
+  "short_name": "星月狼人杀",
+  "description": "6 只森林小动物陪你玩狼人杀，全程语音，不识字也能玩。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d1730",
+  "theme_color": "#0d1730",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

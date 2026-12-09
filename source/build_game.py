@@ -26,6 +26,14 @@ BG_IMAGE = "桌游.jpeg"
 TEMPLATE_HTML = "starlight_werewolf.html"
 OUTPUT_HTML = "星月森林狼人杀_成品.html"
 
+# 线上版（site/）：iOS「添加到主屏幕」只认真实图片文件，data: URI 会被静默忽略，
+# 所以线上那份必须把内联图标换成 icons/*.png 的真实链接。
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+SITE_DIR = os.path.normpath(os.path.join(PROJECT_ROOT, "..", "site"))
+ICON_SRC_DIR = os.path.normpath(os.path.join(PROJECT_ROOT, "..", "appicon"))
+SITE_ICONS = ["apple-touch-icon.png", "icon-192.png", "icon-512.png"]
+SITE_SOURCE = ["build_game.py", "starlight_werewolf.html", "使用说明.txt", "桌游.jpeg"]
+
 # 为上帝和 5 位 AI 角色匹配不同风格的微软神经网络中文拟人音色
 VOICE_MAP = {
     "god": ("zh-CN-YunxiNeural", "-5%", "+0Hz"),      # 沉稳温柔故事旁白
@@ -372,6 +380,78 @@ async def warm_cache_from_output():
     print(f"缓存预热完成：{hit}/{len(VOICE_LINES)} 条，目录 {CACHE_DIR}/")
 
 
+def site_head_block() -> str:
+    return (
+        "<!-- 线上版图标：iOS 添加到主屏幕只认真实文件，data: URI 会被忽略 -->\n"
+        '<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">\n'
+        '<link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">\n'
+        '<link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">\n'
+        '<link rel="manifest" href="manifest.webmanifest">\n'
+        '<meta name="theme-color" content="#0d1730">'
+    )
+
+
+def sync_site():
+    """把成品同步到 site/，并把内联图标换成真实文件（线上版专用差异，由脚本生成，不手改）。"""
+    if not os.path.isdir(SITE_DIR):
+        print(f"[站点] 找不到 {SITE_DIR}，跳过同步。")
+        return
+
+    with open(OUTPUT_HTML, "r", encoding="utf-8") as f:
+        html = f.read()
+
+    inline_marker = '<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,'
+    hits = [ln for ln in html.splitlines() if ln.startswith(inline_marker)]
+    if len(hits) != 1:
+        print(f"[站点] 图标注入失败：成品里应恰好有 1 行内联 apple-touch-icon，实际 {len(hits)} 行。")
+        sys.exit(1)
+
+    site_html = html.replace(hits[0], site_head_block(), 1)
+    if 'href="icons/apple-touch-icon.png"' not in site_html or inline_marker in site_html:
+        print("[站点] 图标注入失败：替换后校验不通过。")
+        sys.exit(1)
+
+    with open(os.path.join(SITE_DIR, "index.html"), "w", encoding="utf-8") as f:
+        f.write(site_html)
+
+    icons_dst = os.path.join(SITE_DIR, "icons")
+    os.makedirs(icons_dst, exist_ok=True)
+    for name in SITE_ICONS:
+        src = os.path.join(ICON_SRC_DIR, name)
+        if not os.path.exists(src):
+            print(f"[站点] 缺少图标源文件 {src}，无法发布。")
+            sys.exit(1)
+        shutil.copyfile(src, os.path.join(icons_dst, name))
+
+    manifest = {
+        "name": "星月森林狼人杀",
+        "short_name": "星月狼人杀",
+        "description": "6 只森林小动物陪你玩狼人杀，全程语音，不识字也能玩。",
+        "start_url": "./",
+        "scope": "./",
+        "display": "fullscreen",
+        "orientation": "landscape",
+        "background_color": "#0d1730",
+        "theme_color": "#0d1730",
+        "icons": [
+            {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+        ],
+    }
+    with open(os.path.join(SITE_DIR, "manifest.webmanifest"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+    src_dir = os.path.join(SITE_DIR, "source")
+    os.makedirs(src_dir, exist_ok=True)
+    for name in SITE_SOURCE:
+        if os.path.exists(name):
+            shutil.copyfile(name, os.path.join(src_dir, name))
+
+    size_mb = os.path.getsize(os.path.join(SITE_DIR, "index.html")) / (1024 * 1024)
+    print(f"[站点] 已同步 site/index.html（{size_mb:.2f} MB）+ {len(SITE_ICONS)} 个图标 + manifest。")
+
+
 async def main():
     if "--warm" in sys.argv:
         await warm_cache_from_output()
@@ -402,7 +482,16 @@ async def main():
         bg_raw_len = len(img_bytes)
         img_b64 = base64.b64encode(img_bytes).decode("ascii")
         bg_data_url = f"data:image/jpeg;base64,{img_b64}"
-        html = html.replace("__EMBEDDED_BG__", bg_data_url)
+        # 只替换「声明行」，不做全文替换：判断代码里若也出现同名占位符，
+        # 全文替换会把它一起改掉，导致判断永远为假（背景全黑的元凶）。
+        before = html
+        html = html.replace('const EMBEDDED_BG = "__EMBEDDED_BG__";', f'const EMBEDDED_BG = "{bg_data_url}";')
+        if html == before:
+            print("[错误] 模板里没找到背景声明行，注入失败。")
+            sys.exit(1)
+        if "__EMBEDDED_BG__" in html:
+            print("[错误] 模板里还有其它 __EMBEDDED_BG__ 占位符，请检查判断逻辑。")
+            sys.exit(1)
         print(f"[OK] 已嵌入背景图：{BG_IMAGE}（{len(img_bytes)/1024:.0f} KB）")
     else:
         print(f"[提示] 当前目录未找到 {BG_IMAGE}，将保留默认外部加载模式。")
@@ -420,12 +509,32 @@ async def main():
     with open(OUTPUT_HTML, "w", encoding="utf-8") as out_f:
         out_f.write(html)
 
+    # 成品自检：挡在交付之前，别让"背景全黑"这种事再流出去
+    check = open(OUTPUT_HTML, encoding="utf-8").read()
+    problems = []
+    if "__EMBEDDED_" in check:
+        problems.append("还有未替换的占位符")
+    if 'startsWith("data:image")' not in check:
+        problems.append("背景判断逻辑被破坏")
+    if check.count('const EMBEDDED_BG = "data:image/jpeg;base64,') != 1:
+        problems.append("背景数据未正确写入")
+    if check.count("const EMBEDDED_AUDIO = {") != 1:
+        problems.append("音频数据未正确写入")
+    if problems:
+        print("[自检失败] " + "；".join(problems))
+        sys.exit(1)
+    print("[自检通过] 占位符已清空、背景与音频均已内联。")
     audio_bytes = sum(len(v) * 0.75 for v in audio_dict.values())
     size_mb = os.path.getsize(OUTPUT_HTML) / (1024 * 1024)
     print(f"\n打包完成！已生成：{OUTPUT_HTML}（约 {size_mb:.2f} MB）")
     print(f"  内嵌音频 {len(audio_dict)} 条 / {audio_bytes/1024/1024:.2f} MB · 背景图 {bg_raw_len/1024:.0f} KB")
     if not HAS_FFMPEG:
         print("  [提示] 没装 ffmpeg，本次未做体积压缩：brew install ffmpeg 后可再省约一半。")
+
+    # --site：顺手同步线上版（site/index.html + icons/ + manifest），一条命令出可发布目录
+    if "--site" in sys.argv:
+        sync_site()
+        print("  直接发布：cd ../site && git add -A && git commit -m 'update' && git push")
     print("现在可以直接在浏览器打开，或上传到 Cloudflare Pages / Netlify Drop 在 iPad 全屏畅玩！")
 
 
