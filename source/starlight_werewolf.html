@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>星月森林狼人杀</title>
+<style>
+  :root {
+    --gold: #f5d076;
+    --gold-dark: #c9963b;
+    --wood-bg: #261a14;
+    --panel-bg: rgba(34, 23, 18, 0.88);
+    --bubble-bg: rgba(255, 250, 238, 0.96);
+    --text-dark: #3b2618;
+    --text-light: #fdf6e7;
+    --accent-purple: #8c6be8;
+    --accent-green: #5ab878;
+    --accent-red: #e05d5d;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #140d0a; color: var(--text-light);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+  }
+  #app {
+    position: relative; width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, #2d1e17 0%, #120b08 100%);
+  }
+  /* 16:9 舞台容器 */
+  #stage {
+    position: relative;
+    width: min(100vw, 177.78vh);
+    height: min(100vh, 56.25vw);
+    background-color: #241812;
+    background-size: cover;
+    background-position: center;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+  }
+  /* 夜晚滤镜 */
+  #night-overlay {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 45%, rgba(20, 28, 64, 0.35), rgba(8, 12, 32, 0.72));
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.8s ease;
+    z-index: 5;
+  }
+  #stage.is-night #night-overlay { opacity: 1; }
+
+  /* 顶部工具栏 */
+  #top-bar {
+    position: absolute; top: 12px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    z-index: 30; pointer-events: none;
+  }
+  .bar-group { display: flex; gap: 8px; pointer-events: auto; align-items: center; }
+  .pill-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--panel-bg); color: var(--gold);
+    border: 1.5px solid rgba(245, 208, 118, 0.45);
+    border-radius: 20px; padding: 6px 13px;
+    font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    backdrop-filter: blur(8px); transition: transform 0.15s, background 0.15s;
+  }
+  .pill-btn:active { transform: scale(0.95); }
+  .pill-btn svg { width: 15px; height: 15px; fill: currentColor; }
+  .phase-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(25, 18, 14, 0.85); color: #fff;
+    border: 1.5px solid var(--gold-dark); border-radius: 20px;
+    padding: 6px 14px; font-size: 13px; font-weight: 700;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .phase-badge svg { width: 15px; height: 15px; fill: currentColor; flex-shrink: 0; }
+
+  /* 上帝顶部播报条 */
+  #god-banner {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    max-width: 56%; min-width: 320px;
+    background: linear-gradient(135deg, rgba(42, 29, 22, 0.94), rgba(26, 18, 28, 0.94));
+    border: 2px solid var(--gold);
+    border-radius: 18px; padding: 10px 18px;
+    display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+    z-index: 25; transition: opacity 0.3s, transform 0.3s;
+  }
+  #god-icon {
+    width: 36px; height: 36px; flex-shrink: 0;
+    background: radial-gradient(circle, #5e442c, #2e1f14);
+    border: 1.5px solid var(--gold); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #god-icon svg { width: 22px; height: 22px; fill: var(--gold); }
+  #god-text { font-size: 15px; line-height: 1.45; color: var(--text-light); font-weight: 500; }
+
+  /* 角色热区层 */
+  #seats-layer { position: absolute; inset: 0; z-index: 15; }
+  .seat {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 15%; height: 30%;
+    cursor: default;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    transition: transform 0.25s;
+  }
+  .seat.selectable { cursor: pointer; }
+  .seat.selectable .seat-ring {
+    opacity: 1; border-color: var(--gold);
+    box-shadow: 0 0 22px rgba(245, 208, 118, 0.75), inset 0 0 14px rgba(245, 208, 118, 0.35);
+    animation: pulseRing 1.4s infinite;
+  }
+  .seat.speaking .seat-ring {
+    opacity: 1; border-color: #7ee8fa;
+    box-shadow: 0 0 26px rgba(126, 232, 250, 0.8);
+  }
+  .seat.dead { filter: grayscale(0.85) brightness(0.65); }
+  .seat.dead .seat-tag { opacity: 0.85; }
+  .seat.dead::after {
+    content: "已休息";
+    position: absolute; bottom: 26%; left: 50%;
+    transform: translate(-50%, 0) rotate(-8deg);
+    background: rgba(224, 93, 93, 0.92); color: #fff;
+    font-size: 11px; font-weight: 800; letter-spacing: 1px;
+    padding: 2px 9px; border-radius: 8px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+  .seat-ring {
+    position: absolute; inset: 4%;
+    border: 3px solid transparent; border-radius: 50%;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s;
+  }
+  @keyframes pulseRing {
+    0%, 100% { transform: scale(0.96); }
+    50% { transform: scale(1.04); }
+  }
+
+  /* 角色铭牌 */
+  .seat-tag {
+    position: relative; z-index: 2;
+    background: rgba(28, 19, 14, 0.88);
+    border: 1.5px solid rgba(245, 208, 118, 0.65);
+    border-radius: 14px; padding: 3px 10px;
+    font-size: 12px; font-weight: 700; color: var(--text-light);
+    white-space: nowrap; display: flex; align-items: center; gap: 5px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+  }
+  .seat.is-child .seat-tag { border-color: #c29dff; background: rgba(54, 30, 88, 0.9); }
+  .seat-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--gold); color: #2b1a0e; font-size: 11px; font-weight: 800;
+  }
+  .status-chip {
+    font-size: 11px; padding: 1px 6px; border-radius: 8px;
+    background: rgba(224, 93, 93, 0.85); color: #fff;
+  }
+  .role-chip {
+    font-size: 11px; padding: 1px 6px; border-radius: 8px;
+    background: rgba(140, 107, 232, 0.9); color: #fff;
+  }
+
+  /* 头顶说话气泡 */
+  .speech-bubble {
+    position: absolute; bottom: 92%; left: 50%; transform: translateX(-50%) scale(0.85);
+    min-width: 150px; max-width: 240px;
+    background: var(--bubble-bg); color: var(--text-dark);
+    border: 2px solid var(--gold-dark);
+    border-radius: 16px; padding: 9px 13px;
+    font-size: 13.5px; line-height: 1.4; font-weight: 600;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    opacity: 0; pointer-events: none; z-index: 40;
+    transition: opacity 0.25s, transform 0.25s;
+    text-align: left;
+  }
+  .speech-bubble::after {
+    content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+    border: 8px solid transparent; border-top-color: var(--bubble-bg);
+  }
+  .speech-bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
+
+  /* 底部操作栏 */
+  #action-dock {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    width: 88%; max-width: 820px;
+    background: var(--panel-bg);
+    border: 1.5px solid rgba(245, 208, 118, 0.5);
+    border-radius: 20px; padding: 12px 18px;
+    backdrop-filter: blur(10px);
+    z-index: 35; display: none;
+    flex-direction: column; gap: 10px; align-items: center;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+  }
+  #action-dock.show { display: flex; }
+  .dock-title { font-size: 14px; color: var(--gold); font-weight: 700; }
+  .dock-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; }
+
+  .action-btn {
+    border: none; border-radius: 14px; padding: 9px 16px;
+    font-size: 14px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: transform 0.12s, filter 0.12s;
+  }
+  .action-btn:active { transform: scale(0.95); }
+  .btn-primary { background: linear-gradient(135deg, #f5d076, #d49b38); color: #2d1b0c; }
+  .btn-purple { background: linear-gradient(135deg, #9f7aea, #6b46c1); color: #fff; }
+  .btn-green { background: linear-gradient(135deg, #68d391, #38a169); color: #0f291a; }
+  .btn-red { background: linear-gradient(135deg, #fc8181, #c53030); color: #fff; }
+  .btn-ghost { background: rgba(255,255,255,0.12); color: var(--text-light); border: 1px solid rgba(255,255,255,0.25); }
+  .btn-mic {
+    background: linear-gradient(135deg, #ff9a76, #e05d5d); color: #fff;
+    padding: 11px 22px; font-size: 15px; border-radius: 24px;
+  }
+  .btn-mic.recording { animation: micPulse 0.9s infinite; background: #e53e3e; }
+  @keyframes micPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(229, 62, 62, 0.7); }
+    50% { box-shadow: 0 0 0 14px rgba(229, 62, 62, 0); }
+  }
+
+  /* 封面与弹窗 */
+  .modal-mask {
+    position: absolute; inset: 0; z-index: 50;
+    background: rgba(16, 10, 8, 0.78); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .modal-card {
+    width: min(520px, 88%);
+    background: linear-gradient(160deg, #332219, #1f1410);
+    border: 2px solid var(--gold);
+    border-radius: 24px; padding: 26px 28px;
+    text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+  }
+  .modal-card h1 { margin: 0 0 8px; color: var(--gold); font-size: 26px; }
+  .modal-card p { margin: 0 0 18px; color: #e8dcc8; font-size: 14px; line-height: 1.6; }
+  .hidden { display: none !important; }
+
+  /* 发言记录抽屉 */
+  #log-drawer {
+    position: absolute; top: 56px; right: 16px; bottom: 16px; width: 300px;
+    background: rgba(26, 18, 14, 0.95); border: 1.5px solid var(--gold-dark);
+    border-radius: 16px; z-index: 45; padding: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #log-list { flex: 1; overflow-y: auto; font-size: 13px; line-height: 1.5; padding-right: 4px; }
+  .log-item { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .log-speaker { color: var(--gold); font-weight: 700; margin-right: 6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="night-overlay"></div>
+
+    <!-- 顶部栏 -->
+    <div id="top-bar">
+      <div class="bar-group">
+        <div class="phase-badge" id="phase-badge">
+          <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+          <span id="phase-text">准备开始</span>
+        </div>
+        <div class="phase-badge" id="my-role-badge" style="display:none; border-color:#b794f4;">
+          <span id="my-role-text">我的身份</span>
+        </div>
+      </div>
+
+      <div class="bar-group">
+        <button class="pill-btn" id="btn-bg" title="更换桌游背景图">
+          <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+          换背景
+        </button>
+        <button class="pill-btn" id="btn-mute">
+          <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+          <span id="mute-label">声音开</span>
+        </button>
+        <button class="pill-btn" id="btn-log">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 14H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+          记录
+        </button>
+        <button class="pill-btn" id="btn-restart">
+          <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          重开
+        </button>
+      </div>
+    </div>
+
+    <!-- 上帝顶部播报 -->
+    <div id="god-banner">
+      <div id="god-icon">
+        <svg viewBox="0 0 24 24"><path d="M12 2L9.5 7 4 8l4 4-1 5.5 5-2.5 5 2.5-1-5.5 4-4-5.5-1L12 2z"/></svg>
+      </div>
+      <div id="god-text">欢迎来到星月森林！点击下方按钮，开始今晚的冒险吧。</div>
+    </div>
+
+    <!-- 6位角色热区 -->
+    <div id="seats-layer"></div>
+
+    <!-- 底部交互区 -->
+    <div id="action-dock">
+      <div class="dock-title" id="dock-title">轮到你操作</div>
+      <div class="dock-row" id="dock-controls"></div>
+    </div>
+
+    <!-- 发言记录抽屉 -->
+    <div id="log-drawer" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--gold);font-size:14px;">本局线索记录</strong>
+        <button class="pill-btn" style="padding:3px 10px;" onclick="document.getElementById('log-drawer').classList.add('hidden')">关闭</button>
+      </div>
+      <div id="log-list"></div>
+    </div>
+
+    <!-- 开始封面 -->
+    <div id="start-modal" class="modal-mask">
+      <div class="modal-card">
+        <h1>星月森林狼人杀</h1>
+        <p>6位森林小伙伴围坐桌游台：2只调皮小狼、2位善良村民、1位预言家、1位女巫。<br>你是 <strong>1号星月兔</strong>，每局都会拿到专属神奇身份！</p>
+        <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+          <button class="action-btn btn-primary" id="btn-start-game" style="padding:12px 28px;font-size:16px;">开始冒险</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 结算弹窗 -->
+    <div id="end-modal" class="modal-mask hidden">
+      <div class="modal-card">
+        <h1 id="end-title">游戏结束</h1>
+        <p id="end-desc"></p>
+        <div id="end-roles" style="text-align:left;background:rgba(0,0,0,0.3);border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:13.5px;line-height:1.8;"></div>
+        <button class="action-btn btn-primary" id="btn-play-again" style="padding:11px 28px;font-size:15px;">再来一局</button>
+      </div>
+    </div>
+
+    <input type="file" id="bg-file-input" accept="image/*" class="hidden">
+  </div>
+</div>
+
+<script>
+/* ====== 打包脚本注入占位符（运行 build_game.py 后会自动填充） ====== */
+const EMBEDDED_BG = "__EMBEDDED_BG__";
+const EMBEDDED_AUDIO = __EMBEDDED_AUDIO__;
+
+/* ====== 6位角色配置（坐标精准对应 桌游.jpeg） ====== */
+const PLAYERS_CONFIG = [
+  { id: 1, name: "星月兔", isChild: true,  x: 34, y: 40, pitch: 1.25, rate: 1.0 },
+  { id: 2, name: "仓鼠骑士", isChild: false, x: 30, y: 68, pitch: 1.35, rate: 1.1 },
+  { id: 3, name: "斗笠鼠侠", isChild: false, x: 15, y: 50, pitch: 0.9,  rate: 0.95 },
+  { id: 4, name: "卫衣河马", isChild: false, x: 53, y: 36, pitch: 0.78, rate: 0.92 },
+  { id: 5, name: "耳机毛球", isChild: false, x: 70, y: 38, pitch: 1.05, rate: 0.88 },
+  { id: 6, name: "武士柴犬", isChild: false, x: 83, y: 54, pitch: 0.72, rate: 0.9 }
+];
+
+/* ====== 语音台词库（与 build_game.py 一一对应） ====== */
+const VOICE_LINES = {
+  god_night: "天黑请闭眼，星月森林进入梦乡啦。",
+  god_wolf: "调皮小狼请睁眼，商量一下今晚想和谁恶作剧。",
+  god_seer: "预言家请睁眼，选一位小伙伴看看他的真实身份吧。",
+  god_witch: "女巫请睁眼，今晚有人被小狼恶作剧了，要使用神奇药水吗？",
+  god_day_safe: "天亮了！昨晚是个平安夜，大家全都安然无恙。",
+  god_day_out: "天亮了！昨晚有小伙伴中了小狼的瞌睡魔法，暂时去休息啦。",
+  god_discuss: "现在进入白天讨论时间，大家轮流说说自己的发现吧。",
+  god_child_turn: "轮到1号星月兔发言啦！按住麦克风说话，或者点下方卡片发言吧。",
+  god_child_turn_rec: "轮到1号星月兔发言啦！可以点一下按钮，录下自己的声音，也可以点下面的卡片发言。",
+  god_child_turn_card: "轮到1号星月兔发言啦！点下面的卡片，选一句话说说吧。",
+  god_vote: "讨论结束，请点击你最怀疑的小伙伴头像，投出关键一票！",
+  god_win_good: "太棒啦！所有调皮小狼都被找出来了，森林好人阵营获得胜利！",
+  god_win_wolf: "调皮小狼赢得啦！没关系，我们再来一局，下次一定能抓到它们！",
+  p2_good_1: "我是勇敢的仓鼠骑士，昨晚我一直在擦盾牌，绝对是好人！",
+  p2_good_2: "我觉得大家都很可爱，不过刚才我好像听到右边有奇怪的脚步声。",
+  p2_wolf_1: "哎呀别看我呀，我昨晚睡得可香了，绝对没有偷吃大家的点心！",
+  p2_wolf_2: "我猜肯定是4号或者5号干的，咱们快点投票结束吧！",
+  p2_reply_sus: "哇！星月兔你为什么怀疑我呀？我的小盾牌可是保护好人的！",
+  p3_good_1: "在下斗笠鼠侠，昨晚风平浪静，我一直在屋顶看星星，我是好人。",
+  p3_good_2: "听完大家的发言，我觉得说话最着急的那位最可疑。",
+  p3_wolf_1: "咳咳，昨晚我……我其实一直戴着斗笠在打坐，真的什么都没做。",
+  p3_wolf_2: "我觉得星月兔说得有道理，但我更怀疑旁边的河马兄。",
+  p3_reply_sus: "冤枉啊！星月兔，在下向来光明磊落，绝不是调皮小狼！",
+  p4_good_1: "大家好呀，我是卫衣河马，昨晚我喝了杯热牛奶就睡着了，我是好人。",
+  p4_good_2: "我有点迷糊，大家觉得谁像小狼，我就跟着好人一起投。",
+  p4_wolf_1: "那个……其实我昨晚起夜喝水，真的没有去敲别人的门，别投我呀。",
+  p4_wolf_2: "我觉得大家都挺像好人的，要不我们随便投一个吧？",
+  p4_reply_sus: "啊？星月兔你在说我吗？我这么老实，怎么会是小狼呢。",
+  p5_good_1: "哈欠……我戴着耳机听音乐呢，昨晚啥也没干，我是纯纯的好人。",
+  p5_good_2: "刚才有人说话支支吾吾的，耳朵尖的我一下子就听出来啦。",
+  p5_wolf_1: "干嘛都看我，我耳机里音乐开那么大声，怎么可能出去捣乱嘛。",
+  p5_wolf_2: "随便投吧，我觉得2号仓鼠骑士刚才眼神躲躲闪闪的。",
+  p5_reply_sus: "喂喂，星月兔你别乱猜呀，我只是困了，可不是小狼！",
+  p6_good_1: "我是武士柴犬，昨晚我守在门边，没发现异常，我是善良的好人。",
+  p6_good_2: "大家冷静想想，真正的好人不会害怕被大家讨论的。",
+  p6_wolf_1: "哼，我昨晚早就睡了，谁说我是小狼，我就……我就有点紧张了。",
+  p6_wolf_2: "我怀疑3号或者5号，他们刚才的样子很可疑。",
+  p6_reply_sus: "星月兔，你怀疑我吗？好吧，但我真的只是个普通的柴犬武士。",
+  child_good: "我是星月兔，我是善良的好人，大家一定要相信我呀！",
+  child_sus_2: "我觉得2号仓鼠骑士刚才有点可疑，我们投票看看好不好？",
+  child_sus_3: "我觉得3号斗笠鼠侠刚才有点可疑，我们投票看看好不好？",
+  child_sus_4: "我觉得4号卫衣河马刚才有点可疑，我们投票看看好不好？",
+  child_sus_5: "我觉得5号耳机毛球刚才有点可疑，我们投票看看好不好？",
+  child_sus_6: "我觉得6号武士柴犬刚才有点可疑，我们投票看看好不好？",
+  child_wait: "我先听听大家怎么说，再决定投谁。",
+  n_1: "1号",
+  n_2: "2号",
+  n_3: "3号",
+  n_4: "4号",
+  n_5: "5号",
+  n_6: "6号",
+  nm_1: "星月兔",
+  nm_2: "仓鼠骑士",
+  nm_3: "斗笠鼠侠",
+  nm_4: "卫衣河马",
+  nm_5: "耳机毛球",
+  nm_6: "武士柴犬",
+  r_wolf: "调皮小狼",
+  r_good: "善良的好人",
+  r_wolf_end: "调皮小狼！",
+  r_good_end: "善良的好人！",
+  chk_1_g: "你查验的是 1号 星月兔，他是善良的好人！",
+  chk_1_w: "你查验的是 1号 星月兔，他是调皮小狼！",
+  chk_2_g: "你查验的是 2号 仓鼠骑士，他是善良的好人！",
+  chk_2_w: "你查验的是 2号 仓鼠骑士，他是调皮小狼！",
+  chk_3_g: "你查验的是 3号 斗笠鼠侠，他是善良的好人！",
+  chk_3_w: "你查验的是 3号 斗笠鼠侠，他是调皮小狼！",
+  chk_4_g: "你查验的是 4号 卫衣河马，他是善良的好人！",
+  chk_4_w: "你查验的是 4号 卫衣河马，他是调皮小狼！",
+  chk_5_g: "你查验的是 5号 耳机毛球，他是善良的好人！",
+  chk_5_w: "你查验的是 5号 耳机毛球，他是调皮小狼！",
+  chk_6_g: "你查验的是 6号 武士柴犬，他是善良的好人！",
+  chk_6_w: "你查验的是 6号 武士柴犬，他是调皮小狼！",
+  vote_1_g: "大家投票决定了，1号 星月兔 暂时离场休息。他的真实身份是善良的好人！",
+  vote_1_w: "大家投票决定了，1号 星月兔 暂时离场休息。他的真实身份是调皮小狼！",
+  vote_2_g: "大家投票决定了，2号 仓鼠骑士 暂时离场休息。他的真实身份是善良的好人！",
+  vote_2_w: "大家投票决定了，2号 仓鼠骑士 暂时离场休息。他的真实身份是调皮小狼！",
+  vote_3_g: "大家投票决定了，3号 斗笠鼠侠 暂时离场休息。他的真实身份是善良的好人！",
+  vote_3_w: "大家投票决定了，3号 斗笠鼠侠 暂时离场休息。他的真实身份是调皮小狼！",
+  vote_4_g: "大家投票决定了，4号 卫衣河马 暂时离场休息。他的真实身份是善良的好人！",
+  vote_4_w: "大家投票决定了，4号 卫衣河马 暂时离场休息。他的真实身份是调皮小狼！",
+  vote_5_g: "大家投票决定了，5号 耳机毛球 暂时离场休息。他的真实身份是善良的好人！",
+  vote_5_w: "大家投票决定了，5号 耳机毛球 暂时离场休息。他的真实身份是调皮小狼！",
+  vote_6_g: "大家投票决定了，6号 武士柴犬 暂时离场休息。他的真实身份是善良的好人！",
+  vote_6_w: "大家投票决定了，6号 武士柴犬 暂时离场休息。他的真实身份是调皮小狼！",
+  god_intro_seer: "你是预言家！今晚你可以选一位小伙伴，看看他到底是好人还是小狼。",
+  god_intro_witch: "你是女巫！你有一瓶解药，还有一瓶瞌睡药水，要省着用哦。",
+  god_intro_wolf: "你是调皮小狼！今晚你和另一只小狼一起，选一位小伙伴去恶作剧。",
+  f_act_wolf: "点一下你想恶作剧的小伙伴吧。",
+  f_chk_is: "你查验的是",
+  f_chk_good: "，他是善良的好人！",
+  f_chk_wolf: "，他是调皮小狼！",
+  f_witch_is: "被恶作剧的小朋友是",
+  f_witch_options: "你可以用解药救他，也可以用瞌睡药水让另一个人睡着，或者今晚什么都不做。",
+  f_witch_opt_no_save: "你的解药已经用过了。你可以用瞌睡药水让另一个人睡着，或者今晚什么都不做。",
+  f_witch_opt_no_poison: "你的瞌睡药水已经用过了。你可以用解药救他，或者今晚什么都不做。",
+  f_witch_opt_none: "今晚没有药水可以用了，先闭上眼睛休息吧。",
+  f_witch_poison_pick: "点一下你想让他睡着的小伙伴。",
+  f_witch_poison_ok: "好的，今晚他会睡着。",
+  f_witch_saved: "好的，你用解药救了他。",
+  f_witch_none: "好的，今晚先不用药水。",
+  f_day_pre: "天亮了！昨晚",
+  f_day_post: "中了瞌睡魔法，先去休息啦。",
+  f_join: "和",
+  f_vote_pre: "大家投票决定了，",
+  f_vote_mid: "暂时离场休息。他的真实身份是",
+  f_end_wolves_pre: "这一局，调皮小狼是",
+  f_end_tail: "。点下面的按钮，再来一局吧。",
+  f_child_options: "你可以说：我是好人。也可以说出你怀疑几号。或者说，先听听大家怎么说。",
+  f_no_target: "现在没有可以选的小伙伴，跳过这一步吧。"
+};
+
+/* ====== 游戏状态 ====== */
+const SUPPORTS_MIC = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+// 能不能把孩子的原声录下来（要 https / localhost 才拿得到麦克风权限）
+const CAN_RECORD = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+
+let state = {
+  day: 1,
+  phase: "IDLE",
+  players: [],
+  muted: false,
+  witchSaveUsed: false,
+  witchPoisonUsed: false,
+  nightTarget: null,
+  nightSaved: false,
+  nightPoisoned: null,
+  nightDeaths: [],
+  childMentionedId: null,
+  runId: 0,
+  audioEl: new Audio()
+};
+
+const stage = document.getElementById("stage");
+const seatsLayer = document.getElementById("seats-layer");
+const godText = document.getElementById("god-text");
+const phaseText = document.getElementById("phase-text");
+const actionDock = document.getElementById("action-dock");
+const dockTitle = document.getElementById("dock-title");
+const dockControls = document.getElementById("dock-controls");
+const logList = document.getElementById("log-list");
+
+/* ====== 初始化背景 ====== */
+function initBackground() {
+  if (EMBEDDED_BG && EMBEDDED_BG !== "__EMBEDDED_BG__") {
+    stage.style.backgroundImage = `url("${EMBEDDED_BG}")`;
+    return;
+  }
+  const savedBg = localStorage.getItem("werewolf_custom_bg");
+  if (savedBg) {
+    stage.style.backgroundImage = `url("${savedBg}")`;
+    return;
+  }
+  stage.style.backgroundImage = `url("桌游.jpeg")`;
+}
+initBackground();
+
+document.getElementById("btn-bg").onclick = () => document.getElementById("bg-file-input").click();
+document.getElementById("bg-file-input").onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    stage.style.backgroundImage = `url("${ev.target.result}")`;
+    try { localStorage.setItem("werewolf_custom_bg", ev.target.result); } catch(err) {}
+  };
+  reader.readAsDataURL(file);
+};
+
+/* ====== 语音播放（优先内嵌拟人 MP3，兜底浏览器语音） ====== */
+function playVoice(key, fallbackText, playerCfg = null) {
+  return new Promise((resolve) => {
+    if (state.muted) { setTimeout(resolve, 900); return; }
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+
+    // 1. 优先播放打包脚本注入的拟人 MP3
+    if (EMBEDDED_AUDIO && EMBEDDED_AUDIO[key]) {
+      state.audioEl.pause();
+      state.audioEl.onended = null;
+      state.audioEl.onerror = null;
+      state.audioEl.src = EMBEDDED_AUDIO[key];
+      state.audioEl.onended = finish;
+      state.audioEl.onerror = finish;
+      state.audioEl.play().catch(finish);
+      // 兜底：万一音频被系统拦截不触发 ended，也不会卡住流程
+      const guard = setTimeout(finish, 12000);
+      state.audioEl.addEventListener("ended", () => clearTimeout(guard), { once: true });
+      return;
+    }
+
+    // 2. 兜底使用浏览器自带语音
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(fallbackText);
+      u.lang = "zh-CN";
+      u.pitch = playerCfg ? playerCfg.pitch : 0.95;
+      u.rate = playerCfg ? playerCfg.rate : 0.95;
+      u.onend = finish;
+      u.onerror = finish;
+      window.speechSynthesis.speak(u);
+    } else {
+      setTimeout(finish, 1000);
+    }
+  });
+}
+
+/* ====== 语音拼装：把短片段串成动态句（号码 / 名字 / 身份），覆盖所有只显示文字的环节 ====== */
+function partText(keys) {
+  return keys.map(k => VOICE_LINES[k] || "").join("");
+}
+
+async function sayParts(keys, bannerText = null) {
+  const text = bannerText || partText(keys);
+  godText.textContent = text;
+  addLog("猫头鹰上帝", text);
+  for (const k of keys) {
+    if (!k) continue;
+    await playVoice(k, VOICE_LINES[k] || "", null);
+  }
+  return text;
+}
+
+function roleIntroKey(role) {
+  if (role === "预言家") return "god_intro_seer";
+  if (role === "女巫") return "god_intro_witch";
+  return "god_intro_wolf";
+}
+
+function addLog(speaker, text) {
+  const div = document.createElement("div");
+  div.className = "log-item";
+  div.innerHTML = `<span class="log-speaker">${speaker}</span><span>${text}</span>`;
+  logList.appendChild(div);
+  logList.scrollTop = logList.scrollHeight;
+}
+
+async function godSay(key, customText = null) {
+  const txt = customText || VOICE_LINES[key] || "";
+  godText.textContent = txt;
+  addLog("猫头鹰上帝", txt);
+  await playVoice(key, txt, null);
+}
+
+async function playerSay(playerId, key, customText = null) {
+  const p = state.players.find(x => x.id === playerId);
+  const txt = customText || VOICE_LINES[key] || "";
+  hideAllBubbles();
+  const seatEl = document.getElementById(`seat-${playerId}`);
+  const bubble = document.getElementById(`bubble-${playerId}`);
+  if (seatEl && bubble) {
+    seatEl.classList.add("speaking");
+    bubble.textContent = txt;
+    bubble.classList.add("show");
+  }
+  addLog(`${p.id}号 ${p.name}`, txt);
+  await playVoice(key, txt, p);
+  await sleep(320);
+  if (seatEl) seatEl.classList.remove("speaking");
+}
+
+function hideAllBubbles() {
+  document.querySelectorAll(".speech-bubble").forEach(b => b.classList.remove("show"));
+  document.querySelectorAll(".seat").forEach(s => s.classList.remove("speaking"));
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+/* ====== 渲染 6 个座位 ====== */
+function renderSeats() {
+  seatsLayer.innerHTML = "";
+  state.players.forEach(p => {
+    const el = document.createElement("div");
+    el.className = `seat ${p.isChild ? "is-child" : ""} ${p.alive ? "" : "dead"}`;
+    el.id = `seat-${p.id}`;
+    el.style.left = p.x + "%";
+    el.style.top = p.y + "%";
+
+    const roleTag = p.isChild ? `<span class="role-chip">${p.role}</span>` : "";
+    const statusTag = p.alive ? "" : `<span class="status-chip">休息中</span>`;
+
+    el.innerHTML = `
+      <div class="seat-ring"></div>
+      <div class="speech-bubble" id="bubble-${p.id}"></div>
+      <div class="seat-tag">
+        <span class="seat-num">${p.id}</span>
+        <span>${p.name}</span>
+        ${roleTag}
+        ${statusTag}
+      </div>
+    `;
+    seatsLayer.appendChild(el);
+  });
+}
+
+/* ====== 发牌逻辑：孩子必拿特殊身份 ====== */
+function startGame() {
+  document.getElementById("start-modal").classList.add("hidden");
+  document.getElementById("end-modal").classList.add("hidden");
+  hideDock();
+  hideAllBubbles();
+  if (state.audioEl) { state.audioEl.pause(); state.audioEl.onended = null; }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  logList.innerHTML = "";
+
+  const specialPool = ["预言家", "女巫", "狼人"];
+  const childRole = specialPool[Math.floor(Math.random() * specialPool.length)];
+  const allRoles = ["狼人", "狼人", "预言家", "女巫", "平民", "平民"];
+  allRoles.splice(allRoles.indexOf(childRole), 1);
+
+  // 洗牌
+  for (let i = allRoles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [allRoles[i], allRoles[j]] = [allRoles[j], allRoles[i]];
+  }
+
+  state.day = 1;
+  state.runId += 1;   // 每次开局递增：中途「重开」时让上一局残留的异步流程自己退出
+  state.phase = "NIGHT";
+  state.witchSaveUsed = false;
+  state.witchPoisonUsed = false;
+  state.nightTarget = null;
+  state.nightSaved = false;
+  state.nightPoisoned = null;
+  state.nightDeaths = [];
+  state.childMentionedId = null;
+  state.players = PLAYERS_CONFIG.map((cfg, idx) => ({
+    ...cfg,
+    role: idx === 0 ? childRole : allRoles[idx - 1],
+    alive: true
+  }));
+
+  document.getElementById("my-role-badge").style.display = "inline-flex";
+  document.getElementById("my-role-text").textContent = `你的身份：${childRole}`;
+  renderSeats();
+  runNightPhase();
+}
+
+/* ====== 夜晚流程 ====== */
+async function runNightPhase() {
+  const rid = state.runId;
+  stage.classList.add("is-night");
+  phaseText.textContent = `第 ${state.day} 夜`;
+  hideAllBubbles();
+  hideDock();
+
+  state.nightTarget = null;
+  state.nightSaved = false;
+  state.nightPoisoned = null;
+  state.nightDeaths = [];
+
+  // 0. 第一晚先告诉孩子「你是谁、今晚能做什么」（不识字也能听懂）
+  if (state.day === 1) {
+    await godSay(roleIntroKey(state.players[0].role));
+  }
+
+  await godSay("god_night");
+
+  // 1. 狼人行动
+  await godSay("god_wolf");
+  const child = state.players[0];
+  const aliveNonWolves = state.players.filter(p => p.alive && p.role !== "狼人");
+  if (child.alive && child.role === "狼人" && aliveNonWolves.length > 0) {
+    await godSay("f_act_wolf");
+    const targetId = await askSelectSeat("你是小狼，点击一位小伙伴对他施放瞌睡魔法：", p => p.alive && p.role !== "狼人");
+    if (targetId != null) {
+      state.nightTarget = targetId;
+    } else {
+      // 没有可选目标时退回随机，避免流程卡死
+      state.nightTarget = aliveNonWolves[Math.floor(Math.random() * aliveNonWolves.length)].id;
+    }
+  } else if (aliveNonWolves.length > 0) {
+    // AI 狼人随机选一个非狼人
+    const pick = aliveNonWolves[Math.floor(Math.random() * aliveNonWolves.length)];
+    state.nightTarget = pick.id;
+    await sleep(700);
+  }
+
+  // 2. 预言家行动
+  const seer = state.players.find(p => p.role === "预言家");
+  if (seer && seer.alive) {
+    await godSay("god_seer");
+    if (child.role === "预言家" && child.alive) {
+      const checkId = await askSelectSeat("你是预言家，点击一位小伙伴查验身份：", p => p.alive && !p.isChild);
+      const target = state.players.find(p => p.id === checkId);
+      if (target) {
+        const isWolf = target.role === "狼人";
+        addLog("预言家线索", `${target.id}号 ${target.name} 是${isWolf ? "调皮小狼" : "善良的好人"}`);
+        await sayParts(
+          [`chk_${target.id}_${isWolf ? "w" : "g"}`],
+          `你查验的是 ${target.id}号 ${target.name}，他是${isWolf ? "调皮小狼" : "善良的好人"}！`
+        );
+        await sleep(500);
+      }
+    } else {
+      await sleep(700);
+    }
+  }
+
+  // 3. 女巫行动
+  const witch = state.players.find(p => p.role === "女巫");
+  if (witch && witch.alive) {
+    if (child.role === "女巫" && child.alive && state.witchSaveUsed && state.witchPoisonUsed) {
+      // 两瓶药都用完了：不要再问「要使用神奇药水吗」，直接说明情况
+      await godSay("f_witch_opt_none");
+    } else {
+      await godSay("god_witch");
+      if (child.role === "女巫" && child.alive) {
+        await handleChildWitch();
+      } else {
+        // AI 女巫第一晚大概率救人
+        if (!state.witchSaveUsed && state.nightTarget && Math.random() < 0.75) {
+          state.witchSaveUsed = true;
+          state.nightSaved = true;
+        }
+        await sleep(700);
+      }
+    }
+  }
+
+  // 结算夜晚
+  if (rid !== state.runId) return;
+  if (state.nightTarget && !state.nightSaved) {
+    const t = state.players.find(p => p.id === state.nightTarget);
+    if (t && t.alive) { t.alive = false; state.nightDeaths.push(t); }
+  }
+  if (state.nightPoisoned) {
+    const t = state.players.find(p => p.id === state.nightPoisoned);
+    if (t && t.alive) { t.alive = false; state.nightDeaths.push(t); }
+  }
+
+  renderSeats();
+  if (await checkGameOver()) return;
+  runDayPhase();
+}
+
+async function handleChildWitch() {
+  const victim = state.players.find(p => p.id === state.nightTarget);
+  if (victim) {
+    await sayParts(
+      ["f_witch_is", `n_${victim.id}`, `nm_${victim.id}`],
+      `被小狼恶作剧的小朋友是 ${victim.id}号 ${victim.name}。`
+    );
+  }
+
+  // 报出的选项必须和屏幕上真实可点的按钮完全一致，否则等于骗不识字的孩子
+  let optKey = "f_witch_options";
+  if (state.witchSaveUsed && state.witchPoisonUsed) optKey = "f_witch_opt_none";
+  else if (state.witchSaveUsed) optKey = "f_witch_opt_no_save";
+  else if (state.witchPoisonUsed) optKey = "f_witch_opt_no_poison";
+  if (!state.witchSaveUsed || !state.witchPoisonUsed) await godSay(optKey);
+
+  const vName = victim ? `${victim.id}号 ${victim.name}` : "没有人";
+  return new Promise((resolve) => {
+    showDock(`昨晚 ${vName} 中了瞌睡魔法，你要使用药水吗？`, [
+      ...(!state.witchSaveUsed && victim ? [{
+        label: `用解药救 ${victim.id}号`, cls: "btn-green",
+        onClick: async () => {
+          state.witchSaveUsed = true; state.nightSaved = true; hideDock();
+          await sayParts(["f_witch_saved"]);
+          resolve();
+        }
+      }] : []),
+      ...(!state.witchPoisonUsed ? [{
+        label: "用瞌睡药水（选人）", cls: "btn-purple",
+        onClick: async () => {
+          hideDock();
+          await godSay("f_witch_poison_pick");
+          const pid = await askSelectSeat("点击一位你想用瞌睡药水的小伙伴：", p => p.alive && !p.isChild);
+          if (pid != null) {
+            state.witchPoisonUsed = true;
+            state.nightPoisoned = pid;
+            const t = state.players.find(p => p.id === pid);
+            await sayParts(["f_witch_poison_ok"], `好的，${t.id}号 ${t.name} 今晚会睡着。`);
+          }
+          resolve();
+        }
+      }] : []),
+      { label: "今晚不用药水", cls: "btn-ghost", onClick: async () => {
+        hideDock();
+        await sayParts(["f_witch_none"]);
+        resolve();
+      } }
+    ]);
+  });
+}
+
+/* ====== 白天讨论与投票 ====== */
+async function runDayPhase() {
+  const rid = state.runId;
+  stage.classList.remove("is-night");
+  phaseText.textContent = `第 ${state.day} 天`;
+  state.childMentionedId = null;
+
+  const nightDeaths = state.nightDeaths || [];
+  const deadNames = nightDeaths.map(p => `${p.id}号 ${p.name}`).join("、");
+
+  if (nightDeaths.length) {
+    // 语音点名：孩子必须「听到」谁出事，只写屏幕等于没告诉他不识字的孩子
+    const keys = ["f_day_pre"];
+    nightDeaths.forEach((p, i) => {
+      if (i) keys.push("f_join");
+      keys.push(`n_${p.id}`, `nm_${p.id}`);
+    });
+    keys.push("f_day_post");
+    await sayParts(keys, `天亮了！昨晚 ${deadNames} 中了瞌睡魔法，先去休息啦。`);
+    addLog("夜间线索", `${deadNames} 昨晚离开`);
+    await sleep(400);
+  } else {
+    await godSay("god_day_safe");
+  }
+
+  await godSay(
+    "god_discuss",
+    nightDeaths.length
+      ? `昨晚 ${deadNames} 去休息了，记住这条线索。现在进入白天讨论，大家轮流说说自己的发现吧。`
+      : null
+  );
+
+  // 1. 如果孩子存活，先让孩子发言（支持语音识别 + 快捷卡片）
+  if (state.players[0].alive) {
+    await godSay(CAN_RECORD ? "god_child_turn_rec" : (SUPPORTS_MIC ? "god_child_turn" : "god_child_turn_card"));
+    await handleChildSpeech();
+    if (rid !== state.runId) return;
+  }
+
+  // 2. 其他存活 AI 依次发言
+  for (const p of state.players.slice(1)) {
+    if (rid !== state.runId) return;
+    if (!p.alive) continue;
+    let key = "";
+    if (state.childMentionedId === p.id) {
+      key = `p${p.id}_reply_sus`;
+    } else if (p.role === "狼人") {
+      key = Math.random() < 0.5 ? `p${p.id}_wolf_1` : `p${p.id}_wolf_2`;
+    } else {
+      key = Math.random() < 0.5 ? `p${p.id}_good_1` : `p${p.id}_good_2`;
+    }
+    await playerSay(p.id, key);
+  }
+
+  hideAllBubbles();
+  if (rid !== state.runId) return;
+
+  // 3. 投票放逐
+  await godSay("god_vote");
+  let votedOutId = null;
+  const voteCandidates = state.players.filter(p => p.alive && !p.isChild);
+  if (state.players[0].alive && voteCandidates.length) {
+    votedOutId = await askSelectSeat("点击你最怀疑的小伙伴，投出关键一票：", p => p.alive && !p.isChild);
+  }
+  if (votedOutId == null) {
+    // 孩子已出局、或没有可选对象时由场上随机决定，避免流程卡死
+    const alive = state.players.filter(p => p.alive);
+    if (alive.length) votedOutId = alive[Math.floor(Math.random() * alive.length)].id;
+  }
+
+  const outPlayer = state.players.find(p => p.id === votedOutId);
+  if (outPlayer) {
+    outPlayer.alive = false;
+    const isWolf = outPlayer.role === "狼人";
+    const roleName = isWolf ? "调皮小狼" : "善良的好人";
+    addLog("投票结果", `${outPlayer.id}号 ${outPlayer.name} 被投出局 · 身份：${roleName}`);
+    renderSeats();
+    // 投票出局后公布真实身份：孩子靠这一条才能形成「投错→排除」的推理闭环
+    await sayParts(
+      [`vote_${outPlayer.id}_${isWolf ? "w" : "g"}`],
+      `大家投票决定了，${outPlayer.id}号 ${outPlayer.name} 暂时离场休息！他的真实身份是${roleName}。`
+    );
+  }
+
+  if (await checkGameOver()) return;
+  state.day += 1;
+  runNightPhase();
+}
+
+/* ====== 录孩子自己的声音：录完原声回放，听到的是自己而不是配音 ======
+   注意：浏览器只在 https / localhost 下才给麦克风权限。
+   直接在电脑上双击本地文件打开时，会被拒绝 —— 这时按钮会提示改用卡片说话。 */
+function recordMyVoice(btn) {
+  return new Promise(async (resolve) => {
+    const myRun = state.runId;
+    // 先掐掉正在播报的上帝语音，别把旁白录进去
+    try { state.audioEl.pause(); } catch (e) {}
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      resolve(false);
+      return;
+    }
+    if (state.runId !== myRun) { stream.getTracks().forEach(t => t.stop()); resolve(false); return; }
+
+    const mimes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+    const mime = mimes.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+    let rec;
+    try {
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    } catch (e) {
+      stream.getTracks().forEach(t => t.stop());
+      resolve(false);
+      return;
+    }
+
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((res) => { rec.onstop = res; });
+
+    try { rec.start(); } catch (e) {
+      stream.getTracks().forEach(t => t.stop());
+      resolve(false);
+      return;
+    }
+
+    btn.classList.add("recording");
+    btn.textContent = "● 我在听，说完点这里";
+    dockTitle.textContent = "请对着麦克风说话，说完再点一下这个按钮（15 秒会自动结束）";
+
+    let stopTimer = null;
+    const stopRec = () => {
+      if (stopTimer) clearTimeout(stopTimer);
+      if (rec.state !== "inactive") rec.stop();
+    };
+    btn.onclick = stopRec;
+    stopTimer = setTimeout(stopRec, 15000);   // 孩子忘了点也不会卡死
+
+    await stopped;
+    stream.getTracks().forEach(t => t.stop());
+
+    if (state.runId !== myRun) { resolve(false); return; }
+    const blob = new Blob(chunks, { type: mime || "audio/webm" });
+    if (!blob.size) { resolve(false); return; }
+
+    await playMyVoice(blob);
+    resolve(true);
+  });
+}
+
+function playMyVoice(blob) {
+  return new Promise((resolve) => {
+    hideDock();
+    const url = URL.createObjectURL(blob);
+    const seatEl = document.getElementById("seat-1");
+    const bubble = document.getElementById("bubble-1");
+    if (seatEl) seatEl.classList.add("speaking");
+    if (bubble) { bubble.textContent = "（我用我自己的声音说话啦）"; bubble.classList.add("show"); }
+    addLog("1号 星月兔", "（孩子用自己的声音发言）");
+
+    const finish = () => {
+      if (seatEl) seatEl.classList.remove("speaking");
+      setTimeout(() => URL.revokeObjectURL(url), 800);
+      resolve();
+    };
+    if (state.muted) { finish(); return; }
+    const a = new Audio(url);
+    a.onended = finish;
+    a.onerror = finish;
+    a.play().catch(finish);
+    setTimeout(() => { if (a.paused) finish(); }, 20000);   // 兜底，绝不卡住流程
+  });
+}
+
+/* ====== 孩子发言：录自己的原声 / 语音识别 / 快捷卡片 ====== */
+function handleChildSpeech() {
+  return new Promise((resolve) => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const aliveOthers = state.players.filter(p => p.alive && !p.isChild);
+    const randomOther = aliveOthers.length
+      ? aliveOthers[Math.floor(Math.random() * aliveOthers.length)]
+      : null;
+
+    const finishSpeech = async (text, voiceKey = null) => {
+      hideDock();
+      // 关键词匹配：看孩子有没有点名某个号码
+      const m = text.match(/([2-6])号?|仓鼠|鼠侠|河马|毛球|柴犬/);
+      if (m) {
+        if (m[1]) state.childMentionedId = parseInt(m[1], 10);
+        else if (text.includes("仓鼠")) state.childMentionedId = 2;
+        else if (text.includes("鼠侠")) state.childMentionedId = 3;
+        else if (text.includes("河马")) state.childMentionedId = 4;
+        else if (text.includes("毛球")) state.childMentionedId = 5;
+        else if (text.includes("柴犬")) state.childMentionedId = 6;
+      }
+      await playerSay(1, voiceKey || "child_custom", text);
+      resolve();
+    };
+
+    const buttons = [];
+
+    // A. 录下孩子自己的声音（最优先：听到的是自己，代入感最强）
+    const canRecord = CAN_RECORD;
+    if (canRecord) {
+      buttons.push({
+        label: "点这里，录下我的声音", cls: "btn-mic",
+        onClick: async (btn) => {
+          if (btn.dataset.busy === "1") return;
+          btn.dataset.busy = "1";
+          let ok = false;
+          try { ok = await recordMyVoice(btn); } catch (e) { ok = false; }
+          btn.dataset.busy = "";
+          if (ok) { hideDock(); resolve(); return; }
+          // 麦克风被系统拒绝（本地双击打开时常发生）：明确告诉孩子用卡片
+          btn.classList.remove("recording");
+          btn.textContent = "麦克风没打开，用下面的卡片说吧";
+          btn.disabled = true;
+        }
+      });
+    }
+
+    // B. 语音识别开口字幕（仅当设备不能录音时才用；两者同时出现会让小朋友点错）
+    if (!canRecord && SpeechRec) {
+      buttons.push({
+        label: "按住说话（语音识别）", cls: "btn-mic",
+        onClick: (btn) => {
+          const rec = new SpeechRec();
+          rec.lang = "zh-CN";
+          rec.interimResults = false;
+          btn.classList.add("recording");
+          btn.textContent = "正在听你说话...";
+          rec.onresult = (e) => {
+            btn.classList.remove("recording");
+            btn.textContent = "按住说话（语音识别）";
+            finishSpeech(e.results[0][0].transcript);
+          };
+          rec.onerror = () => {
+            btn.classList.remove("recording");
+            btn.textContent = "没听清，点卡片或再试一次";
+          };
+          rec.start();
+        }
+      });
+    }
+
+    buttons.push(
+      { label: "我是好人，大家别投我", cls: "btn-primary", onClick: () => finishSpeech(VOICE_LINES.child_good, "child_good") }
+    );
+
+    // 怀疑对象走预合成音频，音色和 AI 角色统一（每号一条独立台词）
+    if (randomOther) {
+      buttons.push({
+        label: `我怀疑 ${randomOther.id}号 ${randomOther.name}`, cls: "btn-purple",
+        onClick: () => finishSpeech(
+          `我觉得 ${randomOther.id}号 ${randomOther.name} 刚才有点可疑，我们投票看看好不好？`,
+          `child_sus_${randomOther.id}`
+        )
+      });
+    }
+
+    buttons.push({
+      label: "先听听大家怎么说", cls: "btn-ghost",
+      onClick: () => finishSpeech(VOICE_LINES.child_wait, "child_wait")
+    });
+
+    const tip = canRecord
+      ? "轮到1号星月兔发言：可以录下自己的声音，也可以点卡片："
+      : (SUPPORTS_MIC
+        ? "轮到1号星月兔发言（可语音说话或点击快捷卡片）："
+        : "轮到1号星月兔发言（这台设备不支持语音，点卡片发言）：");
+    showDock(tip, buttons);
+    // 把三张卡片的选项念出来，孩子才知道每张卡是什么意思（不抢用户的点击，故不 await）
+    godSay("f_child_options");
+  });
+}
+
+/* ====== 选人交互 ====== */
+function askSelectSeat(promptText, filterFn) {
+  return new Promise((resolve) => {
+    const candidates = state.players.filter(p => p.alive && filterFn(p));
+    if (!candidates.length) {
+      // 没有可选对象：给一个明确的出口，绝不把流程挂死，并且同样用语音说明
+      showDock(promptText + "（现在没有可选的小伙伴）", [
+        { label: "跳过这一步", cls: "btn-ghost", onClick: () => { hideDock(); resolve(null); } }
+      ]);
+      godSay("f_no_target");
+      return;
+    }
+
+    showDock(promptText, []);
+    candidates.forEach(p => {
+      const el = document.getElementById(`seat-${p.id}`);
+      if (!el) return;
+      el.classList.add("selectable");
+      el.onclick = () => {
+        state.players.forEach(x => {
+          const s = document.getElementById(`seat-${x.id}`);
+          if (s) { s.classList.remove("selectable"); s.onclick = null; }
+        });
+        hideDock();
+        resolve(p.id);
+      };
+    });
+  });
+}
+
+function showDock(title, buttons) {
+  dockTitle.textContent = title;
+  dockControls.innerHTML = "";
+  buttons.forEach(b => {
+    const btn = document.createElement("button");
+    btn.className = `action-btn ${b.cls}`;
+    btn.textContent = b.label;
+    btn.onclick = () => b.onClick(btn);
+    dockControls.appendChild(btn);
+  });
+  actionDock.classList.add("show");
+}
+function hideDock() { actionDock.classList.remove("show"); }
+
+/* ====== 胜负判定 ====== */
+async function checkGameOver() {
+  const wolves = state.players.filter(p => p.alive && p.role === "狼人").length;
+  const goods = state.players.filter(p => p.alive && p.role !== "狼人").length;
+  if (wolves === 0 || wolves >= goods) {
+    const goodWin = wolves === 0;
+    state.phase = "OVER";
+    hideAllBubbles();
+    hideDock();
+    document.getElementById("end-title").textContent = goodWin ? "森林好人阵营胜利！" : "调皮小狼阵营胜利！";
+    document.getElementById("end-desc").textContent = goodWin ? "真厉害，你成功守护了星月森林！" : "小狼这次藏得太深啦，再来一局吧！";
+    document.getElementById("end-roles").innerHTML = state.players
+      .map(p => `${p.id}号 ${p.name}：<strong>${p.role}</strong>（${p.alive ? "存活" : "休息中"}）`)
+      .join("<br>");
+    // 先把语音播完，再弹出结算面板，不抢话
+    await godSay(goodWin ? "god_win_good" : "god_win_wolf");
+
+    // 复盘播报：这一局小狼是谁。名单只写在面板上，不识字的孩子等于看不到
+    const wolfPlayers = state.players.filter(p => p.role === "狼人");
+    const keys = ["f_end_wolves_pre"];
+    wolfPlayers.forEach((p, i) => {
+      if (i) keys.push("f_join");
+      keys.push(`n_${p.id}`, `nm_${p.id}`);
+    });
+    keys.push("f_end_tail");
+    await sayParts(keys);
+
+    document.getElementById("end-modal").classList.remove("hidden");
+    return true;
+  }
+  return false;
+}
+
+/* ====== 顶部按钮事件 ====== */
+document.getElementById("btn-start-game").onclick = startGame;
+document.getElementById("btn-play-again").onclick = startGame;
+document.getElementById("btn-restart").onclick = startGame;
+document.getElementById("btn-log").onclick = () => document.getElementById("log-drawer").classList.toggle("hidden");
+document.getElementById("btn-mute").onclick = () => {
+  state.muted = !state.muted;
+  document.getElementById("mute-label").textContent = state.muted ? "已静音" : "声音开";
+  if (state.muted) {
+    state.audioEl.pause();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }
+};
+</script>
+</body>
+</html>
